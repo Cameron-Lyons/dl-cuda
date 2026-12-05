@@ -57,8 +57,8 @@ inline cublasComputeType_t CublasComputeType(bool use_tf32, DType dtype) {
   }
 #else
   (void)use_tf32;
-#endif
   (void)dtype;
+#endif
   return CUBLAS_COMPUTE_32F;
 }
 

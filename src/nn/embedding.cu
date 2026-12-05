@@ -113,7 +113,6 @@ Status Embedding::Backward(RuntimeContext &ctx, const Tensor &grad_output, Tenso
     }
   }
 
-  // Token IDs are non-differentiable; upstream gradient terminates here.
   if (grad_input != nullptr) {
     *grad_input = Tensor();
   }

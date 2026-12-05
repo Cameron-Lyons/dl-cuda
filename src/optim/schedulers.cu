@@ -1,6 +1,11 @@
 #include "detail/common.cuh"
 
 namespace dlcuda {
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+
+} // namespace
 
 Result<float> ConstantLRScheduler::LearningRate(int64_t step_index, float base_lr) const {
   if (step_index < 0) {

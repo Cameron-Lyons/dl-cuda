@@ -27,15 +27,9 @@
 #include <string>
 #include <vector>
 
-namespace dlcuda {
-namespace {
-
-[[maybe_unused]] constexpr int kExampleThreads = 256;
-
-} // namespace
-} // namespace dlcuda
-
 namespace dlcuda::examples_detail {
+
+inline constexpr int kExampleThreads = 256;
 
 RuntimeOptions OptionsFromXorConfig(const TrainXorConfig &cfg);
 RuntimeOptions OptionsFromCharConfig(bool use_cublas, bool tf32, uint64_t seed);
@@ -83,6 +77,7 @@ using examples_detail::FloatString;
 using examples_detail::HashBytes;
 using examples_detail::HashString;
 using examples_detail::IntString;
+using examples_detail::kExampleThreads;
 using examples_detail::OptionsFromCharConfig;
 using examples_detail::OptionsFromXorConfig;
 using examples_detail::RequireCheckpointValue;

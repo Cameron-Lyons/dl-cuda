@@ -5,6 +5,8 @@ namespace {
 
 constexpr int64_t kZeroGradBytesPerBlock = kOptimizerThreads * 16;
 constexpr size_t kZeroGradDirectMemsetThresholdBytes = 1 * 1024 * 1024;
+constexpr const char kOptimizerMagic[] = "DLCUDAOPT1";
+constexpr uint32_t kOptimizerCheckpointVersion = 1;
 
 struct ZeroGradBlock {
   uint8_t *data = nullptr;
