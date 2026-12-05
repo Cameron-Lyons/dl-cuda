@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Run clang-tidy on project sources.
-# With compile_commands.json (after cmake in build/): runs on all sources.
-# Without it (e.g. no CUDA/nvcc): runs only on C++-only headers.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -47,7 +44,6 @@ fi
 EXTRA=(-I "$ROOT/include" -I "$ROOT/src" -std=c++17)
 [ -n "$SYSROOT" ] && EXTRA=(-isysroot "$SYSROOT" "${EXTRA[@]}")
 
-# C++-only headers that do not include CUDA (so we can run without nvcc)
 CPP_ONLY=(include/dl_cuda/examples.hpp include/dl_cuda.hpp examples/cli_parse_utils.hpp)
 for f in "${CPP_ONLY[@]}"; do
   [ -f "$f" ] && "$CLANG_TIDY" "$f" -- "${EXTRA[@]}" || true

@@ -1,6 +1,11 @@
 #include "detail/linear_kernels.cuh"
 
 namespace dlcuda {
+namespace {
+
+constexpr int kLinearTile = 16;
+
+} // namespace
 
 Linear::Linear(int64_t in_features, int64_t out_features, RuntimeContext &ctx, DType dtype)
     : in_features_(in_features), out_features_(out_features), dtype_(dtype) {

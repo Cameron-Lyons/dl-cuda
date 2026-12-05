@@ -14,7 +14,7 @@ void PrintUsage() {
   std::puts("  sample-char Generate text from char-level checkpoint");
   std::puts("\nCommon options:");
   std::puts("  --config PATH     Load key=value config file");
-  std::puts("\nConfig file keys now match CLI option names without the leading '--'.");
+  std::puts("\nConfig file keys match CLI option names without the leading '--'.");
   std::puts("Example: print-every=50, use-cublas=false");
 }
 

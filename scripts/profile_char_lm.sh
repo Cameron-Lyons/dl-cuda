@@ -4,7 +4,7 @@ set -euo pipefail
 mkdir -p profiles
 
 BIN="${DL_CUDA_BIN:-./build/dl-cuda}"
-PROFILE_MODE="${PROFILE_MODE:-train}"   # train | e2e
+PROFILE_MODE="${PROFILE_MODE:-train}"
 EPOCHS="${EPOCHS:-80}"
 PRINT_EVERY="${PRINT_EVERY:-20}"
 GEN_LEN="${GEN_LEN:-32}"

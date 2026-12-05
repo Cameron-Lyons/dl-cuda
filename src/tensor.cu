@@ -83,7 +83,6 @@ Result<Tensor> Tensor::AllocateImpl(const std::vector<int64_t> &shape, DType dty
       }
     } else
 #else
-    (void)stream;
     (void)stream_ordered;
 #endif
     {

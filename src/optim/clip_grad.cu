@@ -3,6 +3,8 @@
 namespace dlcuda {
 namespace {
 
+constexpr int kNormReductionMaxBlocks = 4096;
+
 struct NormReductionLaunch {
   const Tensor *grad = nullptr;
   int blocks = 0;

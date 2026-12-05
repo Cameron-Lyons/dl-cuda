@@ -24,11 +24,17 @@
 #include <utility>
 #include <vector>
 
-namespace dlcuda {
-namespace {
+namespace dlcuda::detail {
 
-[[maybe_unused]] constexpr int kCudaThreads = 256;
-[[maybe_unused]] constexpr int kLinearTile = 16;
+inline constexpr int kCudaThreads = 256;
+
+} // namespace dlcuda::detail
+
+namespace dlcuda {
+
+using detail::kCudaThreads;
+
+namespace {
 
 using CudaBlockReduce = cub::BlockReduce<float, kCudaThreads>;
 using detail::EnsureDType;

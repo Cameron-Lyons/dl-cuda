@@ -138,21 +138,6 @@ Status Conv2dCublasGemm(RuntimeContext &ctx, cublasOperation_t trans_a, cublasOp
                    detail::CublasComputeType(ctx.tf32(), a_dtype), CUBLAS_GEMM_DEFAULT_TENSOR_OP);
   return Conv2dCublasStatus(status, op_name);
 #else
-  (void)ctx;
-  (void)trans_a;
-  (void)trans_b;
-  (void)m;
-  (void)n;
-  (void)k;
-  (void)a;
-  (void)a_dtype;
-  (void)lda;
-  (void)b;
-  (void)b_dtype;
-  (void)ldb;
-  (void)c;
-  (void)c_dtype;
-  (void)ldc;
   return Status::Unsupported(std::string(op_name) + " requires CUDA 11 cuBLAS for this dtype");
 #endif
 }
@@ -199,25 +184,6 @@ Status Conv2dCublasStridedBatchedGemm(RuntimeContext &ctx, cublasOperation_t tra
       detail::CublasComputeType(ctx.tf32(), a_dtype), CUBLAS_GEMM_DEFAULT_TENSOR_OP);
   return Conv2dCublasStatus(status, op_name);
 #else
-  (void)ctx;
-  (void)trans_a;
-  (void)trans_b;
-  (void)m;
-  (void)n;
-  (void)k;
-  (void)a;
-  (void)a_dtype;
-  (void)lda;
-  (void)stride_a;
-  (void)b;
-  (void)b_dtype;
-  (void)ldb;
-  (void)stride_b;
-  (void)c;
-  (void)c_dtype;
-  (void)ldc;
-  (void)stride_c;
-  (void)batch_count;
   return Status::Unsupported(std::string(op_name) + " requires CUDA 11 cuBLAS for this dtype");
 #endif
 }

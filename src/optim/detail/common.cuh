@@ -23,24 +23,22 @@
 #include <utility>
 #include <vector>
 
+namespace dlcuda::detail {
+
+inline constexpr int kOptimizerThreads = 256;
+
+} // namespace dlcuda::detail
+
 namespace dlcuda {
-namespace {
-
-[[maybe_unused]] constexpr int kOptimizerThreads = 256;
-[[maybe_unused]] constexpr int kNormReductionMaxBlocks = 4096;
-[[maybe_unused]] constexpr double kPi = 3.14159265358979323846;
-[[maybe_unused]] constexpr const char kOptimizerMagic[] = "DLCUDAOPT1";
-[[maybe_unused]] constexpr uint32_t kOptimizerCheckpointVersion = 1;
-
-using OptimizerBlockReduce = cub::BlockReduce<float, kOptimizerThreads>;
-
-} // namespace
 
 using detail::CloseFile;
 using detail::CopyDeviceToHost;
 using detail::FilePtr;
+using detail::kOptimizerThreads;
 using detail::ReadExact;
 using detail::WriteExact;
+
+using OptimizerBlockReduce = cub::BlockReduce<float, kOptimizerThreads>;
 
 struct HostTensorRecord {
   DType dtype = DType::kFloat32;
