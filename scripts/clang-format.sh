@@ -22,23 +22,29 @@ else
   exit 1
 fi
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+cd "$ROOT"
+
+# Use find (always available). Do not use rg: CI runners often lack it, and a failed
+# process substitution previously left FILES empty and silently passed lint.
 FILES=()
 while IFS= read -r -d '' file; do
   FILES+=("$file")
-done < <(rg --files \
-  examples include tests src \
-  -g '*.cu' -g '*.cuh' -g '*.h' -g '*.hpp' -g '*.cpp' -g '*.cc' \
-  -g '!build/**' -g '!profiles/**' -0)
+done < <(find examples include tests src \
+  \( -name '*.cu' -o -name '*.cuh' -o -name '*.h' -o -name '*.hpp' -o -name '*.cpp' -o -name '*.cc' \) \
+  ! -path '*/build/*' ! -path '*/profiles/*' -print0 | sort -z)
 
 if [ ${#FILES[@]} -eq 0 ]; then
-  echo "No source files to format"
-  exit 0
+  echo "clang-format: expected source files under examples/, include/, tests/, and src/, but found none." >&2
+  echo "Fix the file discovery command in scripts/clang-format.sh." >&2
+  exit 1
 fi
 
 if [ "$MODE" = "check" ]; then
   "$CLANG_FORMAT" --dry-run --Werror "${FILES[@]}"
-  echo "clang-format lint: PASS"
+  echo "clang-format lint: PASS (${#FILES[@]} files)"
 else
   "$CLANG_FORMAT" -i "${FILES[@]}"
-  echo "clang-format apply: DONE"
+  echo "clang-format apply: DONE (${#FILES[@]} files)"
 fi
