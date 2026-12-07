@@ -32,9 +32,10 @@ if ! cmake --build "$BUILD_DIR" -j >"$BUILD_DIR/build.log" 2>&1; then
   exit 1
 fi
 
-if rg -n "warning:" "$BUILD_DIR/build.log" >/dev/null 2>&1; then
+# Use grep, not rg: missing rg previously made this check silently pass.
+if grep -E -n "warning:" "$BUILD_DIR/build.log" >/dev/null 2>&1; then
   echo "Build produced warnings. Failing no-warnings check." >&2
-  rg -n "warning:" "$BUILD_DIR/build.log" >&2
+  grep -E -n "warning:" "$BUILD_DIR/build.log" >&2
   exit 1
 fi
 
