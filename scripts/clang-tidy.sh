@@ -17,15 +17,16 @@ else
 fi
 
 ALL_FILES=()
-while IFS= read -r line; do
-  [ -n "$line" ] && ALL_FILES+=("$line")
-done < <(rg --files examples include tests src \
-  -g '*.cu' -g '*.cuh' -g '*.h' -g '*.hpp' -g '*.cpp' -g '*.cc' \
-  -g '!build/**' -g '!profiles/**' 2>/dev/null || true)
+while IFS= read -r -d '' file; do
+  ALL_FILES+=("$file")
+done < <(find examples include tests src \
+  \( -name '*.cu' -o -name '*.cuh' -o -name '*.h' -o -name '*.hpp' -o -name '*.cpp' -o -name '*.cc' \) \
+  ! -path '*/build/*' ! -path '*/profiles/*' -print0 | sort -z)
 
 if [ ${#ALL_FILES[@]} -eq 0 ]; then
-  echo "No source files to lint"
-  exit 0
+  echo "clang-tidy: expected source files under examples/, include/, tests/, and src/, but found none." >&2
+  echo "Fix the file discovery command in scripts/clang-tidy.sh." >&2
+  exit 1
 fi
 
 if [ -f build/compile_commands.json ]; then
