@@ -1,10 +1,12 @@
 #include "dl_cuda.hpp"
 #include "dl_cuda/data.hpp"
 #include "dl_cuda/dtype.hpp"
+#include "dl_cuda/nn/module.hpp"
 #include "dl_cuda/status.hpp"
 
 #include <cstdio>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -12,6 +14,18 @@ struct NoDefault {
   explicit NoDefault(int value_in) : value(value_in) {}
 
   int value;
+};
+
+// Parameter-free modules should not need an AppendParameters override.
+struct ParamFreeModule : dlcuda::Module {
+  dlcuda::Status Forward(dlcuda::RuntimeContext &, const dlcuda::Tensor &,
+                         dlcuda::Tensor *) override {
+    return dlcuda::Status::Ok();
+  }
+  dlcuda::Status Backward(dlcuda::RuntimeContext &, const dlcuda::Tensor &,
+                          dlcuda::Tensor *) override {
+    return dlcuda::Status::Ok();
+  }
 };
 
 } // namespace
@@ -93,6 +107,14 @@ int main() {
   }
   if (vocab.Decode(3) != 'c' || vocab.Encode('z') != -1) {
     std::fprintf(stderr, "Unexpected CharVocab encode/decode behavior\n");
+    return 1;
+  }
+
+  ParamFreeModule param_free;
+  std::vector<dlcuda::ParameterRef> params;
+  param_free.AppendParameters("layer", &params);
+  if (!params.empty()) {
+    std::fprintf(stderr, "Default AppendParameters should leave the output empty\n");
     return 1;
   }
 

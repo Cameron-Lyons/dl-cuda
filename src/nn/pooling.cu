@@ -105,9 +105,4 @@ Status MaxPool2d::Backward(RuntimeContext &ctx, const Tensor &grad_output, Tenso
   return Status::Ok();
 }
 
-void MaxPool2d::AppendParameters(const std::string &prefix, std::vector<ParameterRef> *out) {
-  (void)prefix;
-  (void)out;
-}
-
 } // namespace dlcuda

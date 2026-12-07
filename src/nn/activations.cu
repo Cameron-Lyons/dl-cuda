@@ -75,11 +75,6 @@ Status ReLU::Backward(RuntimeContext &ctx, const Tensor &grad_output, Tensor *gr
                           static_cast<UnaryBackwardLauncher>(LaunchReLUBackwardKernel));
 }
 
-void ReLU::AppendParameters(const std::string &prefix, std::vector<ParameterRef> *out) {
-  (void)prefix;
-  (void)out;
-}
-
 Status GELU::Forward(RuntimeContext &ctx, const Tensor &input, Tensor *output) {
   return RunUnaryForward(ctx, input, output, &cached_input_, &forward_output_, "GELU",
                          static_cast<UnaryForwardLauncher>(LaunchGELUForwardKernel));
@@ -91,11 +86,6 @@ Status GELU::Backward(RuntimeContext &ctx, const Tensor &grad_output, Tensor *gr
                           static_cast<UnaryBackwardLauncher>(LaunchGELUBackwardKernel));
 }
 
-void GELU::AppendParameters(const std::string &prefix, std::vector<ParameterRef> *out) {
-  (void)prefix;
-  (void)out;
-}
-
 Status Sigmoid::Forward(RuntimeContext &ctx, const Tensor &input, Tensor *output) {
   return RunUnaryForward(ctx, input, output, nullptr, &cached_output_, "Sigmoid",
                          static_cast<UnaryForwardLauncher>(LaunchSigmoidForwardKernel));
@@ -105,11 +95,6 @@ Status Sigmoid::Backward(RuntimeContext &ctx, const Tensor &grad_output, Tensor 
   return RunUnaryBackward(ctx, grad_output, grad_input, cached_output_, &backward_output_,
                           "Sigmoid", "cached_output",
                           static_cast<UnaryBackwardLauncher>(LaunchSigmoidBackwardKernel));
-}
-
-void Sigmoid::AppendParameters(const std::string &prefix, std::vector<ParameterRef> *out) {
-  (void)prefix;
-  (void)out;
 }
 
 Status Softmax::Forward(RuntimeContext &ctx, const Tensor &input, Tensor *output) {
@@ -169,11 +154,6 @@ Status Softmax::Backward(RuntimeContext &ctx, const Tensor &grad_output, Tensor 
 
   *grad_input = backward_output_;
   return Status::Ok();
-}
-
-void Softmax::AppendParameters(const std::string &prefix, std::vector<ParameterRef> *out) {
-  (void)prefix;
-  (void)out;
 }
 
 } // namespace dlcuda
