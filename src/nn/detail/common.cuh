@@ -2,6 +2,7 @@
 
 #include "dl_cuda/nn.hpp"
 
+#include "dl_cuda/detail/cub_functors.cuh"
 #include "dl_cuda/detail/cuda_dtype.cuh"
 #include "dl_cuda/detail/cuda_utils.hpp"
 #include "dl_cuda/detail/tensor_validation.hpp"
@@ -39,15 +40,10 @@ namespace {
 using CudaBlockReduce = cub::BlockReduce<float, kCudaThreads>;
 using detail::EnsureDType;
 using detail::EnsureSameShapeAndType;
+using detail::FloatMaxReduce;
 using detail::ValidateFloatingTensor;
 using detail::ValidateIntTensor;
 using detail::ValidateRank;
-
-struct FloatMaxReduce {
-  __host__ __device__ __forceinline__ float operator()(float a, float b) const {
-    return fmaxf(a, b);
-  }
-};
 
 inline Status ValidateFloatingDType(DType dtype, const char *name) {
   if (!IsFloatingPointDType(dtype)) {
