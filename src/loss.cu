@@ -1,5 +1,6 @@
 #include "dl_cuda/loss.hpp"
 
+#include "dl_cuda/detail/cub_functors.cuh"
 #include "dl_cuda/detail/cuda_dtype.cuh"
 #include "dl_cuda/detail/cuda_utils.hpp"
 #include "dl_cuda/detail/tensor_validation.hpp"
@@ -20,12 +21,7 @@ constexpr int kLossThreads = 256;
 constexpr int kLossReductionMaxBlocks = 4096;
 
 using LossBlockReduce = cub::BlockReduce<float, kLossThreads>;
-
-struct FloatMaxReduce {
-  __host__ __device__ __forceinline__ float operator()(float a, float b) const {
-    return fmaxf(a, b);
-  }
-};
+using detail::FloatMaxReduce;
 
 struct BestClass {
   float value;
