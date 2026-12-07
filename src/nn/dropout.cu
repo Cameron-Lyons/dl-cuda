@@ -78,9 +78,4 @@ Status Dropout::Backward(RuntimeContext &ctx, const Tensor &grad_output, Tensor 
   return Status::Ok();
 }
 
-void Dropout::AppendParameters(const std::string &prefix, std::vector<ParameterRef> *out) {
-  (void)prefix;
-  (void)out;
-}
-
 } // namespace dlcuda

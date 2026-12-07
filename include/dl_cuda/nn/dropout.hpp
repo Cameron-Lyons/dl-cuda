@@ -19,8 +19,6 @@ public:
   Status Forward(RuntimeContext &ctx, const Tensor &input, Tensor *output) override;
   Status Backward(RuntimeContext &ctx, const Tensor &grad_output, Tensor *grad_input) override;
 
-  void AppendParameters(const std::string &prefix, std::vector<ParameterRef> *out) override;
-
 private:
   Status init_status_;
   float probability_ = 0.5f;

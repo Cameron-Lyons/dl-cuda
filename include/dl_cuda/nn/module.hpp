@@ -26,7 +26,9 @@ public:
   virtual Status Forward(RuntimeContext &ctx, const Tensor &input, Tensor *output) = 0;
   // grad_input may be null when the caller does not need gradients with respect to module input.
   virtual Status Backward(RuntimeContext &ctx, const Tensor &grad_output, Tensor *grad_input) = 0;
-  virtual void AppendParameters(const std::string &prefix, std::vector<ParameterRef> *out) = 0;
+  // Parameter-free modules inherit the empty default instead of copying (void) stubs.
+  virtual void AppendParameters([[maybe_unused]] const std::string &prefix,
+                                [[maybe_unused]] std::vector<ParameterRef> *out) {}
 };
 
 class Sequential : public Module {

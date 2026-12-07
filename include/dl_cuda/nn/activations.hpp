@@ -11,8 +11,6 @@ public:
   Status Forward(RuntimeContext &ctx, const Tensor &input, Tensor *output) override;
   Status Backward(RuntimeContext &ctx, const Tensor &grad_output, Tensor *grad_input) override;
 
-  void AppendParameters(const std::string &prefix, std::vector<ParameterRef> *out) override;
-
 private:
   Tensor cached_input_;
   Tensor forward_output_;
@@ -25,8 +23,6 @@ public:
 
   Status Forward(RuntimeContext &ctx, const Tensor &input, Tensor *output) override;
   Status Backward(RuntimeContext &ctx, const Tensor &grad_output, Tensor *grad_input) override;
-
-  void AppendParameters(const std::string &prefix, std::vector<ParameterRef> *out) override;
 
 private:
   Tensor cached_input_;
@@ -41,8 +37,6 @@ public:
   Status Forward(RuntimeContext &ctx, const Tensor &input, Tensor *output) override;
   Status Backward(RuntimeContext &ctx, const Tensor &grad_output, Tensor *grad_input) override;
 
-  void AppendParameters(const std::string &prefix, std::vector<ParameterRef> *out) override;
-
 private:
   Tensor cached_output_;
   Tensor backward_output_;
@@ -54,8 +48,6 @@ public:
 
   Status Forward(RuntimeContext &ctx, const Tensor &input, Tensor *output) override;
   Status Backward(RuntimeContext &ctx, const Tensor &grad_output, Tensor *grad_input) override;
-
-  void AppendParameters(const std::string &prefix, std::vector<ParameterRef> *out) override;
 
 private:
   int64_t num_rows_ = 0;
