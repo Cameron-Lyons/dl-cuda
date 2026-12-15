@@ -149,18 +149,25 @@ inline bool load_config_file(const std::string &path,
   return true;
 }
 
-inline bool get_config_path(int argc, char **argv, int start_index, std::string *path_out,
-                            std::string *error) {
-  if (path_out == nullptr || error == nullptr) {
-    return false;
-  }
-  path_out->clear();
+inline bool validate_argv_range(int argc, char **argv, int start_index, std::string *error) {
   if (argc < 0 || start_index < 0 || start_index > argc) {
     *error = "invalid argument range";
     return false;
   }
   if (argv == nullptr && start_index < argc) {
     *error = "argv is null";
+    return false;
+  }
+  return true;
+}
+
+inline bool get_config_path(int argc, char **argv, int start_index, std::string *path_out,
+                            std::string *error) {
+  if (path_out == nullptr || error == nullptr) {
+    return false;
+  }
+  path_out->clear();
+  if (!validate_argv_range(argc, argv, start_index, error)) {
     return false;
   }
   for (int i = start_index; i < argc; ++i) {
@@ -199,12 +206,7 @@ inline bool has_help_arg(int argc, char **argv, int start_index, bool *has_help,
     return false;
   }
   *has_help = false;
-  if (argc < 0 || start_index < 0 || start_index > argc) {
-    *error = "invalid argument range";
-    return false;
-  }
-  if (argv == nullptr && start_index < argc) {
-    *error = "argv is null";
+  if (!validate_argv_range(argc, argv, start_index, error)) {
     return false;
   }
   for (int i = start_index; i < argc; ++i) {
@@ -298,12 +300,7 @@ inline ParseResult apply_command_line(int argc, char **argv, int start_index,
   if (cfg == nullptr || error == nullptr) {
     return ParseResult::kError;
   }
-  if (argc < 0 || start_index < 0 || start_index > argc) {
-    *error = "invalid argument range";
-    return ParseResult::kError;
-  }
-  if (argv == nullptr && start_index < argc) {
-    *error = "argv is null";
+  if (!validate_argv_range(argc, argv, start_index, error)) {
     return ParseResult::kError;
   }
   for (int i = start_index; i < argc; ++i) {
@@ -435,17 +432,18 @@ inline int configure_command(int argc, char **argv, int start_index,
   return -1;
 }
 
-template <typename Config>
-inline OptionSpec<Config> int_option(const char *flag, int Config::*field,
-                                     const char *config_key = nullptr) {
+template <typename Config, typename Value, typename ParseFn>
+inline OptionSpec<Config> parsed_option(const char *flag, Value Config::*field,
+                                        const char *type_name, ParseFn parse_fn,
+                                        const char *config_key = nullptr) {
   return OptionSpec<Config>{
       flag,
       config_key,
       true,
-      [field, flag](Config *cfg, const std::string &text, std::string *error) {
-        int value = 0;
-        if (!parse_int(text.c_str(), &value)) {
-          *error = "invalid integer for " + std::string(flag);
+      [field, flag, type_name, parse_fn](Config *cfg, const std::string &text, std::string *error) {
+        Value value{};
+        if (!parse_fn(text.c_str(), &value)) {
+          *error = std::string("invalid ") + type_name + " for " + flag;
           return false;
         }
         cfg->*field = value;
@@ -453,46 +451,24 @@ inline OptionSpec<Config> int_option(const char *flag, int Config::*field,
       },
       {},
   };
+}
+
+template <typename Config>
+inline OptionSpec<Config> int_option(const char *flag, int Config::*field,
+                                     const char *config_key = nullptr) {
+  return parsed_option(flag, field, "integer", parse_int, config_key);
 }
 
 template <typename Config>
 inline OptionSpec<Config> float_option(const char *flag, float Config::*field,
                                        const char *config_key = nullptr) {
-  return OptionSpec<Config>{
-      flag,
-      config_key,
-      true,
-      [field, flag](Config *cfg, const std::string &text, std::string *error) {
-        float value = 0.0f;
-        if (!parse_float(text.c_str(), &value)) {
-          *error = "invalid float for " + std::string(flag);
-          return false;
-        }
-        cfg->*field = value;
-        return true;
-      },
-      {},
-  };
+  return parsed_option(flag, field, "float", parse_float, config_key);
 }
 
 template <typename Config>
 inline OptionSpec<Config> u64_option(const char *flag, uint64_t Config::*field,
                                      const char *config_key = nullptr) {
-  return OptionSpec<Config>{
-      flag,
-      config_key,
-      true,
-      [field, flag](Config *cfg, const std::string &text, std::string *error) {
-        uint64_t value = 0;
-        if (!parse_u64(text.c_str(), &value)) {
-          *error = "invalid uint64 for " + std::string(flag);
-          return false;
-        }
-        cfg->*field = value;
-        return true;
-      },
-      {},
-  };
+  return parsed_option(flag, field, "uint64", parse_u64, config_key);
 }
 
 template <typename Config>

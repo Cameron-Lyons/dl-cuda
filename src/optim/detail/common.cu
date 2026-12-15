@@ -1,20 +1,6 @@
 #include "common.cuh"
 
-#include "dl_cuda/detail/value_validation.hpp"
-
 namespace dlcuda {
-
-Status ValidatePositiveFinite(float value, const char *name) {
-  return detail::ValidatePositiveFinite(value, name);
-}
-
-Status ValidateNonNegativeFinite(float value, const char *name) {
-  return detail::ValidateNonNegativeFinite(value, name);
-}
-
-Status ValidateRate(float value, const char *name) {
-  return detail::ValidateRate(value, name);
-}
 
 Status ValidateParameterOnly(const ParameterRef &param, const char *op_name) {
   if (param.value == nullptr || !param.value->defined()) {
@@ -96,10 +82,6 @@ Status ValidateCheckpointParameters(const std::vector<ParameterRef> &params) {
   return Status::Ok();
 }
 
-Result<uint64_t> TensorByteSizeForShape(DType dtype, const std::vector<int64_t> &shape) {
-  return detail::TensorByteSizeForShape(dtype, shape, "optimizer checkpoint tensor");
-}
-
 Status ValidateStateTensorRefs(const std::vector<Optimizer::StateTensorRef> &states) {
   std::unordered_set<std::string> seen_names;
   seen_names.reserve(states.size());
@@ -113,7 +95,8 @@ Status ValidateStateTensorRefs(const std::vector<Optimizer::StateTensorRef> &sta
     if (state.tensor == nullptr || !state.tensor->defined()) {
       return Status::InvalidArgument("Undefined optimizer state tensor: " + state.name);
     }
-    auto expected_bytes = TensorByteSizeForShape(state.tensor->dtype(), state.tensor->shape());
+    auto expected_bytes = detail::TensorByteSizeForShape(
+        state.tensor->dtype(), state.tensor->shape(), "optimizer checkpoint tensor");
     if (!expected_bytes.ok()) {
       return expected_bytes.status();
     }
@@ -172,10 +155,6 @@ Status WriteString(FILE *file, const std::string &text) {
 
 Status ReadString(FILE *file, std::string *text) {
   return detail::ReadString(file, text, "optimizer checkpoint");
-}
-
-Status CopyHostToDevice(RuntimeContext &ctx, const std::vector<char> &src, Tensor *dst) {
-  return detail::CopyHostToDevice(ctx, src, dst, "Optimizer checkpoint tensor byte size mismatch");
 }
 
 Status WriteParamGroups(FILE *file, const std::vector<OptimizerParamGroup> &groups) {
@@ -279,31 +258,8 @@ Status WriteStateTensors(RuntimeContext &ctx, FILE *file,
     return Status::IoError("Failed to write optimizer state tensor count");
   }
   for (const auto &state : states) {
-    DLCUDA_RETURN_IF_ERROR(WriteString(file, state.name));
-    uint32_t dtype = static_cast<uint32_t>(state.tensor->dtype());
-    if (!WriteExact(file, &dtype, sizeof(dtype))) {
-      return Status::IoError("Failed to write optimizer state dtype");
-    }
-    if (state.tensor->shape().size() > detail::kMaxCheckpointTensorRank) {
-      return Status::InvalidArgument("Optimizer state rank is too large: " + state.name);
-    }
-    uint32_t rank = static_cast<uint32_t>(state.tensor->shape().size());
-    if (!WriteExact(file, &rank, sizeof(rank))) {
-      return Status::IoError("Failed to write optimizer state rank");
-    }
-    if (rank > 0 && !WriteExact(file, state.tensor->shape().data(), rank * sizeof(int64_t))) {
-      return Status::IoError("Failed to write optimizer state shape");
-    }
-    uint64_t bytes = static_cast<uint64_t>(state.tensor->bytes());
-    if (!WriteExact(file, &bytes, sizeof(bytes))) {
-      return Status::IoError("Failed to write optimizer state byte size");
-    }
-
-    std::vector<char> host_data;
-    DLCUDA_RETURN_IF_ERROR(CopyDeviceToHost(ctx, *state.tensor, &host_data));
-    if (bytes > 0 && !WriteExact(file, host_data.data(), static_cast<size_t>(bytes))) {
-      return Status::IoError("Failed to write optimizer state bytes");
-    }
+    DLCUDA_RETURN_IF_ERROR(detail::WriteNamedTensor(ctx, file, state.name, *state.tensor,
+                                                    "optimizer checkpoint", "optimizer state"));
   }
   return Status::Ok();
 }
@@ -320,58 +276,16 @@ Status ReadStateTensors(FILE *file, std::unordered_map<std::string, HostTensorRe
   records->reserve(state_count);
   for (uint32_t i = 0; i < state_count; ++i) {
     std::string name;
-    DLCUDA_RETURN_IF_ERROR(ReadString(file, &name));
+    HostTensorRecord record;
+    DLCUDA_RETURN_IF_ERROR(
+        detail::ReadNamedTensor(file, "optimizer checkpoint", "optimizer state", &name, &record));
     if (name.empty()) {
       return Status::InvalidArgument("Optimizer checkpoint state tensor name is empty");
     }
     if (records->find(name) != records->end()) {
       return Status::InvalidArgument("Duplicate optimizer checkpoint state tensor: " + name);
     }
-
-    uint32_t dtype_u32 = 0;
-    if (!ReadExact(file, &dtype_u32, sizeof(dtype_u32))) {
-      return Status::IoError("Failed to read optimizer state dtype");
-    }
-    DType dtype = static_cast<DType>(dtype_u32);
-    if (DTypeSize(dtype) == 0) {
-      return Status::InvalidArgument("Unsupported optimizer checkpoint state dtype");
-    }
-
-    uint32_t rank = 0;
-    if (!ReadExact(file, &rank, sizeof(rank))) {
-      return Status::IoError("Failed to read optimizer state rank");
-    }
-    if (rank > detail::kMaxCheckpointTensorRank) {
-      return Status::InvalidArgument("Optimizer checkpoint state rank is too large");
-    }
-
-    HostTensorRecord record;
-    record.dtype = dtype;
-    record.shape.resize(rank);
-    if (rank > 0 && !ReadExact(file, record.shape.data(), rank * sizeof(int64_t))) {
-      return Status::IoError("Failed to read optimizer state shape");
-    }
-
-    uint64_t bytes = 0;
-    if (!ReadExact(file, &bytes, sizeof(bytes))) {
-      return Status::IoError("Failed to read optimizer state byte size");
-    }
-    auto expected_bytes = TensorByteSizeForShape(dtype, record.shape);
-    if (!expected_bytes.ok()) {
-      return expected_bytes.status();
-    }
-    if (bytes != expected_bytes.value()) {
-      return Status::InvalidArgument("Optimizer checkpoint tensor byte size mismatch");
-    }
-    if (bytes > static_cast<uint64_t>(std::numeric_limits<size_t>::max())) {
-      return Status::InvalidArgument("Optimizer checkpoint tensor byte size is too large");
-    }
-
-    record.bytes.resize(static_cast<size_t>(bytes));
-    if (bytes > 0 && !ReadExact(file, record.bytes.data(), static_cast<size_t>(bytes))) {
-      return Status::IoError("Failed to read optimizer state bytes");
-    }
-    records->emplace(name, std::move(record));
+    records->emplace(std::move(name), std::move(record));
   }
   return Status::Ok();
 }
@@ -387,18 +301,8 @@ Status RestoreStateTensors(RuntimeContext &ctx,
     if (it == records.end()) {
       return Status::NotFound("Missing optimizer checkpoint state tensor: " + state.name);
     }
-    const HostTensorRecord &record = it->second;
-    if (record.dtype != state.tensor->dtype()) {
-      return Status::InvalidArgument("Optimizer checkpoint state dtype mismatch: " + state.name);
-    }
-    if (record.shape != state.tensor->shape()) {
-      return Status::InvalidArgument("Optimizer checkpoint state shape mismatch: " + state.name);
-    }
-    if (record.bytes.size() != state.tensor->bytes()) {
-      return Status::InvalidArgument("Optimizer checkpoint state byte size mismatch: " +
-                                     state.name);
-    }
-    DLCUDA_RETURN_IF_ERROR(CopyHostToDevice(ctx, record.bytes, state.tensor));
+    DLCUDA_RETURN_IF_ERROR(detail::RestoreNamedTensor(ctx, it->second, state.tensor, state.name,
+                                                      "Optimizer checkpoint state"));
   }
   return Status::Ok();
 }

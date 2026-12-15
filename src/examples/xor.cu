@@ -7,7 +7,7 @@ namespace dlcuda {
 Status TrainXor(const TrainXorConfig &cfg) {
   DLCUDA_RETURN_IF_ERROR(ValidateXorConfig(cfg));
 
-  RuntimeContext ctx(OptionsFromXorConfig(cfg));
+  RuntimeContext ctx(MakeRuntimeOptions(cfg.use_cublas, cfg.tf32, cfg.seed));
   DLCUDA_RETURN_IF_ERROR(ctx.Initialize());
 
   Sequential model;

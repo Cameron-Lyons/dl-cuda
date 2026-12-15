@@ -18,6 +18,20 @@ void PrintUsage() {
   std::puts("Example: print-every=50, use-cublas=false");
 }
 
+template <typename Config, typename RunFn>
+int RunSubcommand(int argc, char **argv, const char *invocation,
+                  const std::vector<cli_parse::OptionSpec<Config>> &options, RunFn run_fn) {
+  Config cfg;
+  auto print_usage = [invocation, &options]() {
+    example_cli::PrintCommandUsage(invocation, options);
+  };
+  int setup_status = cli_parse::configure_command(argc, argv, 2, options, &cfg, print_usage);
+  if (setup_status >= 0) {
+    return setup_status;
+  }
+  return run_fn(cfg);
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -33,61 +47,43 @@ int main(int argc, char **argv) {
   }
 
   if (command == "train-xor") {
-    dlcuda::TrainXorConfig cfg;
-    auto print_usage = []() {
-      example_cli::PrintCommandUsage("dl-cuda train-xor", example_cli::TrainXorOptions());
-    };
-    int setup_status = cli_parse::configure_command(argc, argv, 2, example_cli::TrainXorOptions(),
-                                                    &cfg, print_usage);
-    if (setup_status >= 0) {
-      return setup_status;
-    }
-
-    dlcuda::Status status = dlcuda::TrainXor(cfg);
-    if (!status.ok()) {
-      std::fprintf(stderr, "train-xor failed: %s\n", status.ToString().c_str());
-      return 1;
-    }
-    return 0;
+    return RunSubcommand(argc, argv, "dl-cuda train-xor", example_cli::TrainXorOptions(),
+                         [](const dlcuda::TrainXorConfig &cfg) {
+                           dlcuda::Status status = dlcuda::TrainXor(cfg);
+                           if (!status.ok()) {
+                             std::fprintf(stderr, "train-xor failed: %s\n",
+                                          status.ToString().c_str());
+                             return 1;
+                           }
+                           return 0;
+                         });
   }
 
   if (command == "train-char") {
-    dlcuda::TrainCharConfig cfg;
-    auto print_usage = []() {
-      example_cli::PrintCommandUsage("dl-cuda train-char", example_cli::TrainCharOptions());
-    };
-    int setup_status = cli_parse::configure_command(argc, argv, 2, example_cli::TrainCharOptions(),
-                                                    &cfg, print_usage);
-    if (setup_status >= 0) {
-      return setup_status;
-    }
-
-    dlcuda::Status status = dlcuda::TrainChar(cfg);
-    if (!status.ok()) {
-      std::fprintf(stderr, "train-char failed: %s\n", status.ToString().c_str());
-      return 1;
-    }
-    return 0;
+    return RunSubcommand(argc, argv, "dl-cuda train-char", example_cli::TrainCharOptions(),
+                         [](const dlcuda::TrainCharConfig &cfg) {
+                           dlcuda::Status status = dlcuda::TrainChar(cfg);
+                           if (!status.ok()) {
+                             std::fprintf(stderr, "train-char failed: %s\n",
+                                          status.ToString().c_str());
+                             return 1;
+                           }
+                           return 0;
+                         });
   }
 
   if (command == "sample-char") {
-    dlcuda::SampleCharConfig cfg;
-    auto print_usage = []() {
-      example_cli::PrintCommandUsage("dl-cuda sample-char", example_cli::SampleCharOptions());
-    };
-    int setup_status = cli_parse::configure_command(argc, argv, 2, example_cli::SampleCharOptions(),
-                                                    &cfg, print_usage);
-    if (setup_status >= 0) {
-      return setup_status;
-    }
-
-    auto result = dlcuda::SampleChar(cfg);
-    if (!result.ok()) {
-      std::fprintf(stderr, "sample-char failed: %s\n", result.status().ToString().c_str());
-      return 1;
-    }
-    std::printf("%s\n", result.value().c_str());
-    return 0;
+    return RunSubcommand(argc, argv, "dl-cuda sample-char", example_cli::SampleCharOptions(),
+                         [](const dlcuda::SampleCharConfig &cfg) {
+                           auto result = dlcuda::SampleChar(cfg);
+                           if (!result.ok()) {
+                             std::fprintf(stderr, "sample-char failed: %s\n",
+                                          result.status().ToString().c_str());
+                             return 1;
+                           }
+                           std::printf("%s\n", result.value().c_str());
+                           return 0;
+                         });
   }
 
   std::fprintf(stderr, "Unknown subcommand: %s\n", command.c_str());

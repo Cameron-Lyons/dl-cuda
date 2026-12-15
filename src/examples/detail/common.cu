@@ -4,16 +4,7 @@
 
 namespace dlcuda::examples_detail {
 
-RuntimeOptions OptionsFromXorConfig(const TrainXorConfig &cfg) {
-  RuntimeOptions opts;
-  opts.use_cublas = cfg.use_cublas;
-  opts.tf32 = cfg.tf32;
-  opts.seed = cfg.seed;
-  opts.stream = 0;
-  return opts;
-}
-
-RuntimeOptions OptionsFromCharConfig(bool use_cublas, bool tf32, uint64_t seed) {
+RuntimeOptions MakeRuntimeOptions(bool use_cublas, bool tf32, uint64_t seed) {
   RuntimeOptions opts;
   opts.use_cublas = use_cublas;
   opts.tf32 = tf32;
@@ -22,19 +13,11 @@ RuntimeOptions OptionsFromCharConfig(bool use_cublas, bool tf32, uint64_t seed) 
   return opts;
 }
 
-Status ValidatePositiveFinite(float value, const char *name) {
-  return ::dlcuda::detail::ValidatePositiveFinite(value, name);
-}
-
 Status ValidateTopP(float value) {
   if (!std::isfinite(value) || !(value > 0.0f && value <= 1.0f)) {
     return Status::InvalidArgument("top_p must be finite and in (0, 1]");
   }
   return Status::Ok();
-}
-
-Status ValidateFraction(float value, const char *name) {
-  return ::dlcuda::detail::ValidateRate(value, name);
 }
 
 Status ValidateXorConfig(const TrainXorConfig &cfg) {
@@ -47,8 +30,8 @@ Status ValidateXorConfig(const TrainXorConfig &cfg) {
   if (cfg.hidden_size <= 0) {
     return Status::InvalidArgument("hidden_size must be > 0");
   }
-  DLCUDA_RETURN_IF_ERROR(ValidatePositiveFinite(cfg.lr, "lr"));
-  DLCUDA_RETURN_IF_ERROR(ValidatePositiveFinite(cfg.grad_clip, "grad_clip"));
+  DLCUDA_RETURN_IF_ERROR(::dlcuda::detail::ValidatePositiveFinite(cfg.lr, "lr"));
+  DLCUDA_RETURN_IF_ERROR(::dlcuda::detail::ValidatePositiveFinite(cfg.grad_clip, "grad_clip"));
   return Status::Ok();
 }
 
@@ -77,20 +60,18 @@ Status ValidateCharConfig(const TrainCharConfig &cfg) {
   if (cfg.early_stop_patience < 0) {
     return Status::InvalidArgument("early_stop_patience must be >= 0");
   }
-  DLCUDA_RETURN_IF_ERROR(ValidatePositiveFinite(cfg.lr, "lr"));
-  DLCUDA_RETURN_IF_ERROR(ValidatePositiveFinite(cfg.grad_clip, "grad_clip"));
-  DLCUDA_RETURN_IF_ERROR(ValidateFraction(cfg.val_fraction, "val_fraction"));
-  DLCUDA_RETURN_IF_ERROR(ValidateFraction(cfg.test_fraction, "test_fraction"));
+  DLCUDA_RETURN_IF_ERROR(::dlcuda::detail::ValidatePositiveFinite(cfg.lr, "lr"));
+  DLCUDA_RETURN_IF_ERROR(::dlcuda::detail::ValidatePositiveFinite(cfg.grad_clip, "grad_clip"));
+  DLCUDA_RETURN_IF_ERROR(::dlcuda::detail::ValidateRate(cfg.val_fraction, "val_fraction"));
+  DLCUDA_RETURN_IF_ERROR(::dlcuda::detail::ValidateRate(cfg.test_fraction, "test_fraction"));
   if (cfg.val_fraction + cfg.test_fraction >= 1.0f) {
     return Status::InvalidArgument("val_fraction + test_fraction must be < 1");
   }
   if (cfg.early_stop_patience > 0 && cfg.val_fraction <= 0.0f) {
     return Status::InvalidArgument("early stopping requires val_fraction > 0");
   }
-  if (!std::isfinite(cfg.min_delta) || cfg.min_delta < 0.0f) {
-    return Status::InvalidArgument("min_delta must be finite and >= 0");
-  }
-  DLCUDA_RETURN_IF_ERROR(ValidatePositiveFinite(cfg.temperature, "temperature"));
+  DLCUDA_RETURN_IF_ERROR(::dlcuda::detail::ValidateNonNegativeFinite(cfg.min_delta, "min_delta"));
+  DLCUDA_RETURN_IF_ERROR(::dlcuda::detail::ValidatePositiveFinite(cfg.temperature, "temperature"));
   DLCUDA_RETURN_IF_ERROR(ValidateTopP(cfg.top_p));
   if (cfg.gen_len < 0) {
     return Status::InvalidArgument("gen_len must be >= 0");
@@ -108,7 +89,7 @@ Status ValidateSampleCharConfig(const SampleCharConfig &cfg) {
   if (cfg.gen_len < 0) {
     return Status::InvalidArgument("gen_len must be >= 0");
   }
-  DLCUDA_RETURN_IF_ERROR(ValidatePositiveFinite(cfg.temperature, "temperature"));
+  DLCUDA_RETURN_IF_ERROR(::dlcuda::detail::ValidatePositiveFinite(cfg.temperature, "temperature"));
   DLCUDA_RETURN_IF_ERROR(ValidateTopP(cfg.top_p));
   return Status::Ok();
 }
