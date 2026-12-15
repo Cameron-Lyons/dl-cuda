@@ -5,6 +5,7 @@
 #include "dl_cuda/detail/checkpoint_io.hpp"
 #include "dl_cuda/detail/cuda_dtype.cuh"
 #include "dl_cuda/detail/cuda_utils.hpp"
+#include "dl_cuda/detail/value_validation.hpp"
 
 #include <cuda_runtime.h>
 #include <cub/block/block_reduce.cuh>
@@ -32,29 +33,22 @@ inline constexpr int kOptimizerThreads = 256;
 namespace dlcuda {
 
 using detail::CloseFile;
-using detail::CopyDeviceToHost;
 using detail::FilePtr;
+using detail::HostTensorRecord;
 using detail::kOptimizerThreads;
 using detail::ReadExact;
+using detail::ValidateNonNegativeFinite;
+using detail::ValidatePositiveFinite;
+using detail::ValidateRate;
 using detail::WriteExact;
 
 using OptimizerBlockReduce = cub::BlockReduce<float, kOptimizerThreads>;
 
-struct HostTensorRecord {
-  DType dtype = DType::kFloat32;
-  std::vector<int64_t> shape;
-  std::vector<char> bytes;
-};
-
-Status ValidatePositiveFinite(float value, const char *name);
-Status ValidateNonNegativeFinite(float value, const char *name);
-Status ValidateRate(float value, const char *name);
 Status ValidateParameterOnly(const ParameterRef &param, const char *op_name);
 Status ValidateGradient(const ParameterRef &param, const char *op_name);
 Status ValidateParameterAndGradient(const ParameterRef &param, const char *op_name);
 Status ValidateOptimizerParamGroups(const std::vector<OptimizerParamGroup> &groups);
 Status ValidateCheckpointParameters(const std::vector<ParameterRef> &params);
-Result<uint64_t> TensorByteSizeForShape(DType dtype, const std::vector<int64_t> &shape);
 Status ValidateStateTensorRefs(const std::vector<Optimizer::StateTensorRef> &states);
 Status ValidateHyperparameterRefs(const std::vector<Optimizer::Hyperparameter> &hyperparameters);
 Status ValidateLoadedHyperparameters(
@@ -62,7 +56,6 @@ Status ValidateLoadedHyperparameters(
     const std::vector<Optimizer::Hyperparameter> &loaded_hyperparameters);
 Status WriteString(FILE *file, const std::string &text);
 Status ReadString(FILE *file, std::string *text);
-Status CopyHostToDevice(RuntimeContext &ctx, const std::vector<char> &src, Tensor *dst);
 Status WriteParamGroups(FILE *file, const std::vector<OptimizerParamGroup> &groups);
 Status ReadParamGroups(FILE *file, std::vector<OptimizerParamGroup> *groups);
 Status WriteHyperparameters(FILE *file,

@@ -17,7 +17,7 @@ Result<std::string> SampleChar(const SampleCharConfig &cfg) {
   CharVocab vocab = vocab_result.value();
   DLCUDA_RETURN_IF_ERROR(ValidateCorpusWindow(corpus.size(), cfg.seq_len, "Sampling"));
 
-  RuntimeContext ctx(OptionsFromCharConfig(cfg.use_cublas, cfg.tf32, cfg.seed));
+  RuntimeContext ctx(MakeRuntimeOptions(cfg.use_cublas, cfg.tf32, cfg.seed));
   DLCUDA_RETURN_IF_ERROR(ctx.Initialize());
 
   Sequential model;

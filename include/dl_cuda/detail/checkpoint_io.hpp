@@ -122,4 +122,114 @@ inline Status CopyHostToDevice(RuntimeContext &ctx, const std::vector<char> &src
   return ctx.Synchronize();
 }
 
+struct HostTensorRecord {
+  DType dtype = DType::kFloat32;
+  std::vector<int64_t> shape;
+  std::vector<char> bytes;
+};
+
+inline Status WriteNamedTensor(RuntimeContext &ctx, FILE *file, const std::string &name,
+                               const Tensor &tensor, const char *context,
+                               const char *tensor_label) {
+  DLCUDA_RETURN_IF_ERROR(WriteString(file, name, context));
+  uint32_t dtype = static_cast<uint32_t>(tensor.dtype());
+  if (!WriteExact(file, &dtype, sizeof(dtype))) {
+    return Status::IoError(std::string("Failed to write ") + tensor_label + " dtype");
+  }
+  if (tensor.shape().size() > kMaxCheckpointTensorRank) {
+    return Status::InvalidArgument(std::string(tensor_label) + " rank is too large: " + name);
+  }
+  uint32_t rank = static_cast<uint32_t>(tensor.shape().size());
+  if (!WriteExact(file, &rank, sizeof(rank))) {
+    return Status::IoError(std::string("Failed to write ") + tensor_label + " rank");
+  }
+  if (rank > 0 && !WriteExact(file, tensor.shape().data(), rank * sizeof(int64_t))) {
+    return Status::IoError(std::string("Failed to write ") + tensor_label + " shape");
+  }
+  uint64_t bytes = static_cast<uint64_t>(tensor.bytes());
+  if (!WriteExact(file, &bytes, sizeof(bytes))) {
+    return Status::IoError(std::string("Failed to write ") + tensor_label + " byte size");
+  }
+
+  std::vector<char> host_data;
+  DLCUDA_RETURN_IF_ERROR(CopyDeviceToHost(ctx, tensor, &host_data));
+  if (bytes > 0 && !WriteExact(file, host_data.data(), static_cast<size_t>(bytes))) {
+    return Status::IoError(std::string("Failed to write ") + tensor_label + " bytes");
+  }
+  return Status::Ok();
+}
+
+inline Status ReadNamedTensor(FILE *file, const char *context, const char *tensor_label,
+                              std::string *name, HostTensorRecord *record) {
+  if (name == nullptr || record == nullptr) {
+    return Status::InvalidArgument("ReadNamedTensor destination is null");
+  }
+  DLCUDA_RETURN_IF_ERROR(ReadString(file, name, context));
+
+  uint32_t dtype_u32 = 0;
+  if (!ReadExact(file, &dtype_u32, sizeof(dtype_u32))) {
+    return Status::IoError(std::string("Failed to read ") + tensor_label + " dtype");
+  }
+  DType dtype = static_cast<DType>(dtype_u32);
+  if (DTypeSize(dtype) == 0) {
+    return Status::InvalidArgument(std::string("Unsupported ") + context + " dtype");
+  }
+
+  uint32_t rank = 0;
+  if (!ReadExact(file, &rank, sizeof(rank))) {
+    return Status::IoError(std::string("Failed to read ") + tensor_label + " rank");
+  }
+  if (rank > kMaxCheckpointTensorRank) {
+    return Status::InvalidArgument(std::string(context) + " tensor rank is too large");
+  }
+
+  record->dtype = dtype;
+  record->shape.resize(rank);
+  if (rank > 0 && !ReadExact(file, record->shape.data(), rank * sizeof(int64_t))) {
+    return Status::IoError(std::string("Failed to read ") + tensor_label + " shape");
+  }
+
+  uint64_t bytes = 0;
+  if (!ReadExact(file, &bytes, sizeof(bytes))) {
+    return Status::IoError(std::string("Failed to read ") + tensor_label + " byte size");
+  }
+  std::string tensor_context = std::string(context) + " tensor";
+  auto expected_bytes = TensorByteSizeForShape(dtype, record->shape, tensor_context.c_str());
+  if (!expected_bytes.ok()) {
+    return expected_bytes.status();
+  }
+  if (bytes != expected_bytes.value()) {
+    return Status::InvalidArgument(tensor_context + " byte size mismatch");
+  }
+  if (bytes > static_cast<uint64_t>(std::numeric_limits<size_t>::max())) {
+    return Status::InvalidArgument(tensor_context + " byte size is too large");
+  }
+
+  record->bytes.resize(static_cast<size_t>(bytes));
+  if (bytes > 0 && !ReadExact(file, record->bytes.data(), static_cast<size_t>(bytes))) {
+    return Status::IoError(std::string("Failed to read ") + tensor_label + " bytes");
+  }
+  return Status::Ok();
+}
+
+inline Status RestoreNamedTensor(RuntimeContext &ctx, const HostTensorRecord &record, Tensor *dst,
+                                 const std::string &name, const char *context) {
+  if (dst == nullptr || !dst->defined()) {
+    return Status::InvalidArgument(std::string(context) + " destination is undefined: " + name);
+  }
+  if (record.dtype != dst->dtype()) {
+    return Status::InvalidArgument(std::string(context) + " dtype mismatch: " + name +
+                                   " expected " + DTypeName(dst->dtype()) + " got " +
+                                   DTypeName(record.dtype));
+  }
+  if (record.shape != dst->shape()) {
+    return Status::InvalidArgument(std::string(context) + " shape mismatch: " + name);
+  }
+  if (record.bytes.size() != dst->bytes()) {
+    return Status::InvalidArgument(std::string(context) + " byte size mismatch: " + name);
+  }
+  std::string mismatch = std::string(context) + " byte size mismatch";
+  return CopyHostToDevice(ctx, record.bytes, dst, mismatch.c_str());
+}
+
 } // namespace dlcuda::detail

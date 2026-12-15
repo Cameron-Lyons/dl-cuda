@@ -25,7 +25,7 @@ Status TrainChar(const TrainCharConfig &cfg) {
   }
   CharDatasetSplits splits = splits_result.value();
 
-  RuntimeContext ctx(OptionsFromCharConfig(cfg.use_cublas, cfg.tf32, cfg.seed));
+  RuntimeContext ctx(MakeRuntimeOptions(cfg.use_cublas, cfg.tf32, cfg.seed));
   DLCUDA_RETURN_IF_ERROR(ctx.Initialize());
 
   Sequential model;

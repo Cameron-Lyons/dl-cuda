@@ -21,20 +21,10 @@ static constexpr uint32_t kLegacyFormatVersion = 2;
 static constexpr uint32_t kCurrentFormatVersion = 3;
 
 using detail::CloseFile;
-using detail::CopyDeviceToHost;
 using detail::FilePtr;
+using detail::HostTensorRecord;
 using detail::ReadExact;
 using detail::WriteExact;
-
-struct TensorRecord {
-  DType dtype = DType::kFloat32;
-  std::vector<int64_t> shape;
-  std::vector<char> bytes;
-};
-
-Result<uint64_t> TensorByteSizeForShape(DType dtype, const std::vector<int64_t> &shape) {
-  return detail::TensorByteSizeForShape(dtype, shape, "checkpoint tensor");
-}
 
 Status WriteString(FILE *file, const std::string &text) {
   return detail::WriteString(file, text, "checkpoint");
@@ -42,10 +32,6 @@ Status WriteString(FILE *file, const std::string &text) {
 
 Status ReadString(FILE *file, std::string *text) {
   return detail::ReadString(file, text, "checkpoint");
-}
-
-Status CopyHostToDevice(RuntimeContext &ctx, const std::vector<char> &src, Tensor *dst) {
-  return detail::CopyHostToDevice(ctx, src, dst, "Checkpoint tensor byte size mismatch");
 }
 
 Status ValidateCheckpointParameters(const std::vector<ParameterRef> &params) {
@@ -64,7 +50,8 @@ Status ValidateCheckpointParameters(const std::vector<ParameterRef> &params) {
     if (param.value == nullptr || !param.value->defined()) {
       return Status::InvalidArgument("Undefined parameter tensor: " + param.name);
     }
-    auto expected_bytes = TensorByteSizeForShape(param.value->dtype(), param.value->shape());
+    auto expected_bytes = detail::TensorByteSizeForShape(param.value->dtype(), param.value->shape(),
+                                                         "checkpoint tensor");
     if (!expected_bytes.ok()) {
       return expected_bytes.status();
     }
@@ -239,41 +226,8 @@ Status SaveCheckpoint(RuntimeContext &ctx, const std::string &path,
   }
 
   for (const auto &param : params) {
-    Status write_param_name_status = WriteString(f, param.name);
-    if (!write_param_name_status.ok()) {
-      return write_param_name_status;
-    }
-
-    uint32_t dtype = static_cast<uint32_t>(param.value->dtype());
-    if (!WriteExact(f, &dtype, sizeof(dtype))) {
-      return Status::IoError("Failed to write parameter dtype");
-    }
-
-    if (param.value->shape().size() > detail::kMaxCheckpointTensorRank) {
-      return Status::InvalidArgument("Parameter rank is too large to checkpoint: " + param.name);
-    }
-    uint32_t rank = static_cast<uint32_t>(param.value->shape().size());
-    if (!WriteExact(f, &rank, sizeof(rank))) {
-      return Status::IoError("Failed to write parameter rank");
-    }
-    if (rank > 0 && !WriteExact(f, param.value->shape().data(), rank * sizeof(int64_t))) {
-      return Status::IoError("Failed to write parameter shape");
-    }
-
-    uint64_t bytes = static_cast<uint64_t>(param.value->bytes());
-    if (!WriteExact(f, &bytes, sizeof(bytes))) {
-      return Status::IoError("Failed to write parameter byte size");
-    }
-
-    std::vector<char> host_data;
-    Status copy_status = CopyDeviceToHost(ctx, *param.value, &host_data);
-    if (!copy_status.ok()) {
-      return copy_status;
-    }
-
-    if (bytes > 0 && !WriteExact(f, host_data.data(), static_cast<size_t>(bytes))) {
-      return Status::IoError("Failed to write parameter bytes");
-    }
+    DLCUDA_RETURN_IF_ERROR(
+        detail::WriteNamedTensor(ctx, f, param.name, *param.value, "checkpoint", "parameter"));
   }
 
   if (version == kCurrentFormatVersion) {
@@ -355,66 +309,17 @@ Status LoadCheckpoint(RuntimeContext &ctx, const std::string &path,
     return Status::InvalidArgument("Checkpoint parameter count does not match current model");
   }
 
-  std::unordered_map<std::string, TensorRecord> records;
+  std::unordered_map<std::string, HostTensorRecord> records;
   records.reserve(param_count);
-  std::unordered_set<std::string> checkpoint_names;
-  checkpoint_names.reserve(param_count);
 
   for (uint32_t i = 0; i < param_count; ++i) {
     std::string name;
-    Status read_name_status = ReadString(f, &name);
-    if (!read_name_status.ok()) {
-      return read_name_status;
-    }
-    if (!checkpoint_names.insert(name).second) {
+    HostTensorRecord record;
+    DLCUDA_RETURN_IF_ERROR(detail::ReadNamedTensor(f, "checkpoint", "parameter", &name, &record));
+    if (records.find(name) != records.end()) {
       return Status::InvalidArgument("Duplicate parameter in checkpoint: " + name);
     }
-
-    uint32_t dtype_u32 = 0;
-    if (!ReadExact(f, &dtype_u32, sizeof(dtype_u32))) {
-      return Status::IoError("Failed to read parameter dtype");
-    }
-    DType dtype = static_cast<DType>(dtype_u32);
-    if (DTypeSize(dtype) == 0) {
-      return Status::InvalidArgument("Unsupported checkpoint parameter dtype");
-    }
-
-    uint32_t rank = 0;
-    if (!ReadExact(f, &rank, sizeof(rank))) {
-      return Status::IoError("Failed to read parameter rank");
-    }
-    if (rank > detail::kMaxCheckpointTensorRank) {
-      return Status::InvalidArgument("Checkpoint tensor rank is too large");
-    }
-
-    TensorRecord record;
-    record.dtype = dtype;
-    record.shape.resize(rank);
-    if (rank > 0 && !ReadExact(f, record.shape.data(), rank * sizeof(int64_t))) {
-      return Status::IoError("Failed to read parameter shape");
-    }
-
-    uint64_t bytes = 0;
-    if (!ReadExact(f, &bytes, sizeof(bytes))) {
-      return Status::IoError("Failed to read parameter byte size");
-    }
-    auto expected_bytes = TensorByteSizeForShape(dtype, record.shape);
-    if (!expected_bytes.ok()) {
-      return expected_bytes.status();
-    }
-    if (bytes != expected_bytes.value()) {
-      return Status::InvalidArgument("Checkpoint tensor byte size does not match dtype and shape");
-    }
-    if (bytes > static_cast<uint64_t>(std::numeric_limits<size_t>::max())) {
-      return Status::InvalidArgument("Checkpoint tensor byte size is too large");
-    }
-
-    record.bytes.resize(static_cast<size_t>(bytes));
-    if (bytes > 0 && !ReadExact(f, record.bytes.data(), static_cast<size_t>(bytes))) {
-      return Status::IoError("Failed to read parameter bytes");
-    }
-
-    records.emplace(name, std::move(record));
+    records.emplace(std::move(name), std::move(record));
   }
 
   for (const auto &param : params) {
@@ -423,20 +328,8 @@ Status LoadCheckpoint(RuntimeContext &ctx, const std::string &path,
       return Status::NotFound("Missing parameter in checkpoint: " + param.name);
     }
 
-    const TensorRecord &record = it->second;
-    if (record.dtype != param.value->dtype()) {
-      return Status::InvalidArgument("DType mismatch for parameter: " + param.name + " expected " +
-                                     DTypeName(param.value->dtype()) + " got " +
-                                     DTypeName(record.dtype));
-    }
-    if (record.shape != param.value->shape()) {
-      return Status::InvalidArgument("Shape mismatch for parameter: " + param.name);
-    }
-    if (record.bytes.size() != param.value->bytes()) {
-      return Status::InvalidArgument("Byte size mismatch for parameter: " + param.name);
-    }
-
-    DLCUDA_RETURN_IF_ERROR(CopyHostToDevice(ctx, record.bytes, param.value));
+    DLCUDA_RETURN_IF_ERROR(detail::RestoreNamedTensor(ctx, it->second, param.value, param.name,
+                                                      "Checkpoint parameter"));
   }
 
   if (version == kCurrentFormatVersion) {

@@ -31,11 +31,8 @@ namespace dlcuda::examples_detail {
 
 inline constexpr int kExampleThreads = 256;
 
-RuntimeOptions OptionsFromXorConfig(const TrainXorConfig &cfg);
-RuntimeOptions OptionsFromCharConfig(bool use_cublas, bool tf32, uint64_t seed);
-Status ValidatePositiveFinite(float value, const char *name);
+RuntimeOptions MakeRuntimeOptions(bool use_cublas, bool tf32, uint64_t seed);
 Status ValidateTopP(float value);
-Status ValidateFraction(float value, const char *name);
 Status ValidateXorConfig(const TrainXorConfig &cfg);
 Status ValidateCharConfig(const TrainCharConfig &cfg);
 Status ValidateSampleCharConfig(const SampleCharConfig &cfg);
@@ -78,17 +75,14 @@ using examples_detail::HashBytes;
 using examples_detail::HashString;
 using examples_detail::IntString;
 using examples_detail::kExampleThreads;
-using examples_detail::OptionsFromCharConfig;
-using examples_detail::OptionsFromXorConfig;
+using examples_detail::MakeRuntimeOptions;
 using examples_detail::RequireCheckpointValue;
 using examples_detail::RestoreMt19937State;
 using examples_detail::SerializeMt19937;
 using examples_detail::UIntString;
 using examples_detail::ValidateCharConfig;
 using examples_detail::ValidateCorpusWindow;
-using examples_detail::ValidateFraction;
 using examples_detail::ValidateOptimizerStepMetadata;
-using examples_detail::ValidatePositiveFinite;
 using examples_detail::ValidateSampleCharConfig;
 using examples_detail::ValidateTopP;
 using examples_detail::ValidateXorCheckpointMetadata;
